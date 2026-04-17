@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Proxy Login</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      color: white;
+      background: url("bg.jpg") no-repeat center center fixed;
+      background-size: cover;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      backdrop-filter: blur(6px);
+      background: rgba(10, 20, 30, 0.2);
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 40px;
+      gap: 40px;
+    }
+
+    .left {
+      flex: 1;
+    }
+
+    .left h1 {
+      font-size: 56px;
+      margin: 0 0 10px;
+    }
+
+    .left p {
+      font-size: 28px;
+      margin: 0;
+      color: rgba(255,255,255,0.85);
+    }
+
+    .card {
+      width: 360px;
+      padding: 35px 30px;
+      border-radius: 28px;
+      background: rgba(20, 40, 50, 0.55);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+      backdrop-filter: blur(14px);
+    }
+
+    .card h2 {
+      margin: 0 0 30px;
+      text-align: center;
+      font-size: 42px;
+    }
+
+    .input-group {
+      margin-bottom: 18px;
+    }
+
+    .input-group input {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      background: rgba(0, 20, 30, 0.7);
+      color: white;
+    }
+
+    .row {
+      margin-top: 18px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      background: rgba(0, 25, 35, 0.9);
+      color: white;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: rgba(20, 50, 65, 0.95);
+    }
+
+    #status {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 14px;
+      color: #d7f9ff;
+      min-height: 20px;
+    }
+
+    .proxy-box {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      width: min(900px, 92%);
+      background: rgba(10, 20, 30, 0.72);
+      backdrop-filter: blur(10px);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      gap: 10px;
+      z-index: 2;
+    }
+
+    .proxy-box input {
+      flex: 1;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+    }
+
+    .proxy-box button {
+      width: 120px;
+      background: #1da1f2;
+    }
+
+    iframe {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      height: 0;
+      border: none;
+      transition: 0.3s;
+      background: white;
+    }
+
+    iframe.show {
+      height: 60vh;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="wrapper">
+    <div class="left">
+      <h1>Welcome</h1>
+      <p>Login to your proxy</p>
+    </div>
+
+    <div class="card">
+      <h2>Login</h2>
+
+      <div class="input-group">
+        <input id="username" placeholder="username">
+      </div>
+
+      <div class="input-group">
+        <input id="password" type="password" placeholder="password">
+      </div>
+
+      <div class="row">
+        <button onclick="login()">Login</button>
+      </div>
+
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <div class="proxy-box">
+    <input id="url" placeholder="https://example.com or Spotify URL">
+    <button onclick="go()">Open</button>
+  </div>
+
+  <iframe id="frame" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+
+  <script>
+    async function login() {
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+      const status = document.getElementById("status");
+
+      status.textContent = "ログイン中...";
+
+      const res = await fetch("/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      const text = await res.text();
+
+      try {
+        const data = JSON.parse(text);
+        localStorage.setItem("token", data.token);
+        status.textContent = "ログイン成功！";
+      } catch {
+        status.textContent = text;
+      }
+    }
+
+    function spotifyTypeFromPath(pathname) {
+      const parts = pathname.split("/").filter(Boolean);
+
+      // intl-ja みたいな言語パス対策
+      const validTypes = ["track", "album", "playlist", "artist", "episode", "show"];
+      let typeIndex = parts.findIndex(p => validTypes.includes(p));
+
+      if (typeIndex === -1) return null;
+      const type = parts[typeIndex];
+      const id = parts[typeIndex + 1];
+
+      if (!id) return null;
+      return { type, id };
+    }
+
+    function convertSpotifyUrl(url) {
+      try {
+        // spotify:track:xxxx みたいなURI対応
+        if (url.startsWith("spotify:")) {
+          const parts = url.split(":");
+          if (parts.length >= 3) {
+            const type = parts[1];
+            const id = parts[2];
+            const validTypes = ["track", "album", "playlist", "artist", "episode", "show"];
+            if (validTypes.includes(type) && id) {
+              return `https://open.spotify.com/embed/${type}/${id}`;
+            }
+          }
+        }
+
+        const u = new URL(url);
+
+        // open.spotify.com / play.spotify.com 対応
+        if (
+          u.hostname === "open.spotify.com" ||
+          u.hostname === "play.spotify.com"
+        ) {
+          const result = spotifyTypeFromPath(u.pathname);
+          if (result) {
+            return `https://open.spotify.com/embed/${result.type}/${result.id}`;
+          }
+        }
+
+        // spotify.link は短縮URLなので埋め込み変換しにくい
+        if (u.hostname === "spotify.link") {
+          return "SHORT_LINK";
+        }
+
+        return null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function go() {
+      const url = document.getElementById("url").value.trim();
+      const token = localStorage.getItem("token");
+      const frame = document.getElementById("frame");
+      const status = document.getElementById("status");
+
+      if (!token) {
+        alert("ログインして！");
+        return;
+      }
+
+      if (
+        url.includes("spotify:") ||
+        url.includes("open.spotify.com/") ||
+        url.includes("play.spotify.com/") ||
+        url.includes("spotify.link/")
+      ) {
+        const embedUrl = convertSpotifyUrl(url);
+
+        if (embedUrl === "SHORT_LINK") {
+          status.textContent = "spotify.link は未対応。Spotifyで『リンクをコピー』して open.spotify.com のURLを貼って！";
+          return;
+        }
+
+        if (embedUrl) {
+          frame.src = embedUrl;
+          frame.classList.add("show");
+          status.textContent = "Spotifyを開いた！";
+        } else {
+          status.textContent = "SpotifyのURL形式が違うかも。open.spotify.com のURLを貼ってみて！";
+        }
+        return;
+      }
+
+      if (url.includes("youtube.com/watch")) {
+        const videoId = url.split("v=")[1]?.split("&")[0];
+        frame.src = `https://www.youtube.com/embed/${videoId}`;
+        frame.classList.add("show");
+        return;
+      }
+
+      if (url.includes("youtube.com") || url.includes("youtu.be")) {
+        window.open(url);
+        return;
+      }
+
+      const res = await fetch(`/proxy?url=${encodeURIComponent(url)}`, {
+        headers: {
+          Authorization: token
+        }
+      });
+
+      const text = await res.text();
+      frame.srcdoc = text;
+      frame.classList.add("show");
+    }
+  </script>
+
+</body>
+</html>
